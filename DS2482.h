@@ -93,6 +93,8 @@ public:
     bool startTemperatureConversion(uint8_t channel);  // Start conversion
     bool checkConversionStatus();                      // Check if conversion complete
     bool readTemperature(uint8_t channel, float* temperature);  // Read temperature (false on bad data)
+    // Same, and a reading outside minC..maxC (whole degrees, borders valid) is a failed read too (1.2.0)
+    bool readTemperature(uint8_t channel, float* temperature, int8_t minC, int8_t maxC);
     bool readScratchpad(uint8_t* scratchpad);         // Read sensor scratchpad (false on bad data)
     void printScratchpad(uint8_t* scratchpad);        // Print scratchpad data
 
@@ -106,6 +108,7 @@ private:
     DS2482State currentState;   // Current operation state
     unsigned long conversionStartTime;  // Timestamp for conversion timing
     uint8_t currentChannel;     // Currently selected channel
+    uint8_t hotMask;            // bit n: last accepted reading on channel n was >= 80 C (85.0 rule, 1.2.0)
     
     // Private helper functions
     void writeCommand(uint8_t command);           // Write command to device
@@ -113,6 +116,7 @@ private:
     bool waitFor1Wire();                          // Wait for 1-Wire bus ready
     bool beginTemperatureOperation();             // Initialize temperature operation
     static bool scratchpadValid(const uint8_t* scratchpad);  // CRC8 + DS18B20 config byte check
+    bool acceptRaw(uint8_t channel, int16_t raw, int8_t minC, int8_t maxC);  // 85.0 rule + range, updates hotMask
 };
 
 #endif

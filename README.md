@@ -9,6 +9,7 @@ A modern, lightweight Arduino library for the DS2482-800 I²C to 1-Wire bridge, 
 - **Non-Blocking Operation**: Most functions operate without blocking, allowing your code to handle other tasks
 - **Selective Diagnostics**: Comprehensive diagnostic system that can be enabled/disabled at compile time
 - **Lightweight Implementation**: Modern, memory-efficient design optimized for Arduino
+- **Trusted Readings**: CRC8 + configuration byte check, optional range check, and no false 85.0 °C after a sensor power-on (since 1.2.0)
 
 ## Hardware Setup
 
@@ -109,8 +110,25 @@ if (!ds2482.readTemperature(channel, &temperature)) {
 On `false` the temperature is left untouched; simply read again on your next cycle. If your sketch keeps the
 last good value, also decide how long it may be used (e.g. mark the sensor missing after a few failed reads).
 
-**85.0 °C** is the DS18B20 power-on value (no conversion done yet) and passes these checks, because a real
-85 °C looks identical. Reject it in your sketch if 85 °C cannot occur in your application.
+**85.0 °C after a power-on (since 1.2.0).** 85.0 °C is the DS18B20 power-on value (no conversion done yet); it
+passes the CRC because a real 85 °C looks identical. The library now accepts an exact 85.0 °C only if the last
+accepted reading on that channel was already 80 °C or more. So a water sensor jumping 25 → 85.0 is a failed read,
+while a solar collector climbing 79 → 82 → 85.0 is a real reading. Edge case: if the board starts while a sensor
+really sits at exactly 85.0 °C, the first read fails and the next one (84.9 / 85.1) is accepted. Cost: 1 byte RAM.
+
+### Range Check (since 1.2.0)
+Pass the possible range of a sensor (whole degrees, the borders are valid); anything outside is a failed read,
+handled like a CRC error:
+
+```cpp
+float t;
+if (ds2482.readTemperature(2, &t, -40, 60)) {   // air sensor: -40..60 °C
+    // t can be used
+}
+```
+
+The limits are passed on every call and never stored (0 bytes RAM). They depend on where the sensor is mounted:
+e.g. water −5..60, air −40..60, solar collector −40..125. The two-argument call has no range limit.
 
 ## Benefits Over Other Libraries
 

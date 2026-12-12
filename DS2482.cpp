@@ -17,7 +17,8 @@ DS2482::DS2482(uint8_t address) :
     address(address),
     currentState(DS2482State::IDLE),
     conversionStartTime(0),
-    currentChannel(0) {}
+    currentChannel(0),
+    hotMask(0) {}
 
 /**
  * Initialize the DS2482 device
@@ -336,11 +337,21 @@ bool DS2482::checkConversionStatus() {
  * @param channel Channel number (0-7)
  * The scratchpad is checked (CRC8 + configuration byte) before it is used: a bit
  * error on a long cable or a sensor lost during the read returns false and leaves
- * *temperature untouched. 85.0 °C (DS18B20 power-on value) is a valid reading here.
+ * *temperature untouched. 85.0 °C (DS18B20 power-on value) is accepted only if the last
+ * accepted reading on this channel was >= 80 °C (a solar collector can really be at 85 °C) (1.2.0).
  * @param temperature Pointer to store temperature value
  * @return true if temperature read successfully and the data passed the checks
  */
 bool DS2482::readTemperature(uint8_t channel, float* temperature) {
+    return readTemperature(channel, temperature, -128, 127);   // no range limit (DS18B20: -55..125)
+}
+
+/**
+ * Read temperature with a range check (1.2.0)
+ * Like readTemperature(channel, temperature), and a reading below minC or above maxC (whole degrees,
+ * the borders are valid) is a failed read too: returns false and leaves *temperature untouched.
+ */
+bool DS2482::readTemperature(uint8_t channel, float* temperature, int8_t minC, int8_t maxC) {
     DEBUG_PRINT("Reading temperature from channel ");
     DEBUG_PRINTLN(channel);
     
@@ -374,6 +385,11 @@ bool DS2482::readTemperature(uint8_t channel, float* temperature) {
     }
     
     int16_t raw = (scratchpad[1] << 8) | scratchpad[0];
+    if (!acceptRaw(channel, raw, minC, maxC)) {
+        DEBUG_PRINTLN("Reading rejected (power-on 85.0 or out of range)");
+        currentState = DS2482State::IDLE;
+        return false;
+    }
     *temperature = raw / 16.0;
     
     DEBUG_PRINT("Temperature: ");
@@ -381,6 +397,21 @@ bool DS2482::readTemperature(uint8_t channel, float* temperature) {
     DEBUG_PRINTLN(" °C");
     
     currentState = DS2482State::IDLE;
+    return true;
+}
+
+/**
+ * Smart 85.0 rule + range check on the raw DS18B20 value (1/16 C units) (1.2.0)
+ * 85.0 (raw 0x0550) is the DS18B20 power-on value. A solar collector can really reach 85 C, so it is
+ * accepted only if the last accepted reading on this channel was already >= 80 C (hotMask bit).
+ * Only accepted readings update hotMask. channel is 0..7 (checked by selectChannel() before).
+ */
+bool DS2482::acceptRaw(uint8_t channel, int16_t raw, int8_t minC, int8_t maxC) {
+    const uint8_t bit = (uint8_t)(1u << (channel & 7));
+    if (raw == 0x0550 && !(hotMask & bit)) return false;   // power-on 85.0 after a cooler reading
+    if (raw < (int16_t)minC * 16 || raw > (int16_t)maxC * 16) return false;
+    if (raw >= 0x0500) hotMask |= bit;                       // >= 80.0 C
+    else               hotMask &= (uint8_t)~bit;
     return true;
 }
 

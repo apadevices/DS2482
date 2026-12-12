@@ -6,6 +6,26 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.2.0] — 2026-12-12
+
+### Added
+- **Range check:** `readTemperature(channel, &temperature, minC, maxC)` — a reading below `minC` or above `maxC`
+  (whole degrees, borders valid) is a failed read: returns `false`, temperature untouched. Limits are passed in,
+  not stored (0 B RAM). The two-argument call is unchanged and has no range limit.
+
+### Changed
+- **Smart 85.0 °C rule (both calls):** an exact 85.0 °C (DS18B20 power-on value) is accepted only if the last
+  accepted reading on that channel was >= 80 °C. A power-on glitch after a cooler reading is now a failed read
+  (in 1.1.1 it passed as valid data). A solar collector really reaching 85 °C still reads fine. RAM +1 B.
+
+### Notes
+- Found by APA-CONTROLLER (pool controller: air sensor below −20 °C, water value feeds pH compensation, solar
+  collector can reach 85 °C).
+- Built on AVR: all three examples on the Mega, two on the Uno (also with `DS2482_DIAGNOSTICS=1`), zero library
+  warnings. PC-tested accept logic (23 cases). Footprint: RAM +1 B; flash about +80 B.
+
+---
+
 ## [1.1.1] — 2026-11-11
 
 ### Fixed
